@@ -5,5 +5,6 @@ package com.dreamcatcher.enums;
  */
 public enum Platform {
     IOS,
-    ANDROID
+    ANDROID,
+    WEB
 }

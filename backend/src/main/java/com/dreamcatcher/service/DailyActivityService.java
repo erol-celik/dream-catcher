@@ -73,7 +73,7 @@ public class DailyActivityService {
         activity = activityRepository.save(activity);
 
         // Update streak for this day
-        streakService.recordActivity(userId);
+        streakService.recordActivity(userId, request.activityDate());
 
         log.info("Activity logged: id={}, type={}", activity.getId(), activity.getActivityType());
         return toResponse(activity);
@@ -91,7 +91,7 @@ public class DailyActivityService {
     @Transactional
     public DailyActivity logActivityForSync(Long userId, DailyActivityRequest request) {
         // Idempotency: check by client_id first
-        Optional<DailyActivity> byClientId = activityRepository.findByClientId(request.clientId());
+        Optional<DailyActivity> byClientId = activityRepository.findByClientIdAndUserId(request.clientId(), userId);
         if (byClientId.isPresent()) {
             return byClientId.get();
         }
@@ -135,7 +135,8 @@ public class DailyActivityService {
      */
     private void linkDreamIfPresent(DailyActivity activity, DailyActivityRequest request) {
         if (request.dreamClientId() != null && request.activityType() == ActivityType.DREAM) {
-            Dream dream = dreamRepository.findByClientId(request.dreamClientId())
+            Dream dream = dreamRepository
+                    .findByClientIdAndUserId(request.dreamClientId(), activity.getUser().getId())
                     .orElse(null);
             activity.setDream(dream);
         }

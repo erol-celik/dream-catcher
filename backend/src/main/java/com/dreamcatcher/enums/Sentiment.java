@@ -2,6 +2,8 @@ package com.dreamcatcher.enums;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Locale;
+
 /**
  * Sentiment categories for dreams, covering both AI-extracted
  * and client-provided values.
@@ -27,7 +29,7 @@ public enum Sentiment {
             return NEUTRAL;
         }
         try {
-            return Sentiment.valueOf(value.toUpperCase().trim());
+            return Sentiment.valueOf(value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             log.warn("Unknown sentiment value received: '{}', defaulting to NEUTRAL", value);
             return NEUTRAL;

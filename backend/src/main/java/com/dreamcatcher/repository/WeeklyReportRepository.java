@@ -18,6 +18,8 @@ public interface WeeklyReportRepository extends JpaRepository<WeeklyReport, Long
 
     List<WeeklyReport> findByUserIdOrderByWeekStartDesc(Long userId);
 
+    Optional<WeeklyReport> findFirstByUserIdOrderByWeekStartDesc(Long userId);
+
     Optional<WeeklyReport> findByUserIdAndWeekStart(Long userId, LocalDate weekStart);
 
     List<WeeklyReport> findByStatus(ReportStatus status);

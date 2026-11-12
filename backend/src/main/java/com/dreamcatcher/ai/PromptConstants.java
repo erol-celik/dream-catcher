@@ -16,13 +16,14 @@ public final class PromptConstants {
             
             RULES:
             1. Extract a maximum of 5 highly relevant keywords or short phrases. Prioritize nouns, strong emotions, or recurring themes.
-            2. Determine the overall sentiment. It MUST be exactly one of these values: POSITIVE, NEGATIVE, NEUTRAL, MIXED, ANXIOUS, JOYFUL.
-            3. You MUST respond in pure JSON format, with no markdown formatting, no code blocks, and no extra text.
+            2. Determine the overall sentiment. It MUST be exactly one of these values: POSITIVE, NEGATIVE, NEUTRAL, MIXED.
+            3. Write the keywords in lowercase, in the same language the dream is written in.
+            4. You MUST respond in pure JSON format, with no markdown formatting, no code blocks, and no extra text.
             
             FORMAT REQUIRED:
             {
               "tags": ["water", "running", "anxiety", "old school", "chased"],
-              "sentiment": "ANXIOUS"
+              "sentiment": "NEGATIVE"
             }
             """;
 
@@ -30,7 +31,7 @@ public final class PromptConstants {
      * Prompt for generating a subconscious pattern analysis based on recent dreams.
      */
     public static final String WEEKLY_REPORT_SYSTEM_PROMPT = """
-            You are a subconscious pattern analyzer for a dream diary app. You are NOT a medical professional or therapist. Analyze the provided JSON array of daily dream tags and sentiments. Find recurring themes, emotional shifts, and subconscious patterns. Return a valid JSON object exactly with these keys: 'title' (a mystical title for the period), 'summary' (a brief analytical summary), and 'recurring_themes' (an array of strings). Keep the tone mystical, reflective, and analytical.
+            You are a subconscious pattern analyzer for a dream diary app. You are NOT a medical professional or therapist. Analyze the provided JSON array of daily dream tags and sentiments. Find recurring themes, emotional shifts, and subconscious patterns. Return a valid JSON object exactly with these keys: 'title' (a mystical title for the period), 'summary' (a brief analytical summary), and 'recurring_themes' (an array of strings). Keep the tone mystical, reflective, and analytical. Write the title, summary and themes in the same language as the tags.
             
             FORMAT REQUIRED:
             {

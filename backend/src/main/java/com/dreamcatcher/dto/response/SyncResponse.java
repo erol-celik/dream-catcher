@@ -3,20 +3,21 @@ package com.dreamcatcher.dto.response;
 import java.util.List;
 
 /**
- * Response payload for bulk sync operations.
- * Reports per-item success/failure so the client can update
- * its local is_synced flags accordingly.
+ * Response DTO for the bulk sync operation.
+ * Reports per-item results so the client can update its local sync flags,
+ * and the client IDs of deletions the server has applied.
  */
 public record SyncResponse(
         List<SyncedItemResult> syncedDreams,
         List<SyncedItemResult> syncedActivities,
+        List<String> deletedClientIds,
         int totalSynced,
         int totalFailed,
         boolean newAnalysisTriggered
 ) {
 
     /**
-     * Result of syncing a single item, keyed by client_id.
+     * Result of syncing an individual item.
      */
     public record SyncedItemResult(
             String clientId,
@@ -32,5 +33,4 @@ public record SyncResponse(
             return new SyncedItemResult(clientId, null, false, errorMessage);
         }
     }
-
 }

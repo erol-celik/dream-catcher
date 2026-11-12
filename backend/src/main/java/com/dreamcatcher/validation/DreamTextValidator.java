@@ -2,6 +2,7 @@ package com.dreamcatcher.validation;
 
 import org.springframework.stereotype.Component;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -50,7 +51,7 @@ public class DreamTextValidator {
         }
 
         // Rule 2: Character diversity check (detects "aaaaaa bbbbb ccccc" type input)
-        String lettersOnly = trimmed.replaceAll("[^a-zA-ZğüşıöçĞÜŞİÖÇ]", "").toLowerCase();
+        String lettersOnly = trimmed.replaceAll("[^a-zA-ZğüşıöçĞÜŞİÖÇ]", "").toLowerCase(Locale.ROOT);
         if (!lettersOnly.isEmpty()) {
             long uniqueChars = lettersOnly.chars().distinct().count();
             double ratio = (double) uniqueChars / lettersOnly.length();

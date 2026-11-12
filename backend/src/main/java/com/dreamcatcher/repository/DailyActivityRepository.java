@@ -2,7 +2,11 @@ package com.dreamcatcher.repository;
 
 import com.dreamcatcher.entity.DailyActivity;
 import com.dreamcatcher.enums.ActivityType;
+import com.dreamcatcher.entity.Dream;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
@@ -19,6 +23,12 @@ public interface DailyActivityRepository extends JpaRepository<DailyActivity, Lo
     Optional<DailyActivity> findByUserIdAndActivityDate(Long userId, LocalDate activityDate);
 
     Optional<DailyActivity> findByClientId(String clientId);
+
+    Optional<DailyActivity> findByClientIdAndUserId(String clientId, Long userId);
+
+    @Modifying
+    @Query("UPDATE DailyActivity a SET a.dream = null WHERE a.dream = :dream")
+    void clearDreamReference(@Param("dream") Dream dream);
 
     List<DailyActivity> findByUserIdAndActivityDateBetween(Long userId, LocalDate start, LocalDate end);
 

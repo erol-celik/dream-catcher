@@ -41,6 +41,14 @@ app:
   jwt:
     secret: ${JWT_SECRET:a-very-secure-and-long-default-development-secret-key-must-be-long-enough-for-hs256}
     expiration-ms: 2592000000 # 30 days
+  cors:
+    # Vite dev server and the Capacitor WebView (Android: https://localhost, iOS: capacitor://localhost)
+    allowed-origins:
+      - http://localhost:5173
+      - http://localhost:5174
+      - http://localhost
+      - https://localhost
+      - capacitor://localhost
 server:
   port: 8080
 

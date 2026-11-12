@@ -23,6 +23,23 @@ public class AuthService {
     private final JwtUtil jwtUtil;
 
     /**
+     * Issues a fresh JWT for the user that owns the given guest token.
+     * Lets a client whose token expired continue with the same account.
+     */
+    @Transactional(readOnly = true)
+    public AuthResponse issueTokenForGuest(String guestToken) {
+        User user = userRepository.findByGuestToken(guestToken)
+                .orElseThrow(() -> new ResourceNotFoundException("Guest User", "guestToken", guestToken));
+
+        return AuthResponse.builder()
+                .token(jwtUtil.generateToken(user.getId()))
+                .userId(user.getId())
+                .email(user.getEmail())
+                .displayName(user.getDisplayName())
+                .build();
+    }
+
+    /**
      * Links a local anonymous guest account to an authenticated OAuth Profile
      * (Google/Apple) and returns a signed JWT.
      */

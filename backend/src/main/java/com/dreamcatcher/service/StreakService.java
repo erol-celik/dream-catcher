@@ -11,14 +11,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
 
 /**
  * Service managing the gamified streak system.
  * Streak rules:
- * - Consecutive daily activity increments the streak.
- * - Missing a day resets the streak to 1.
- * - Multiple activities on the same day do not double-count.
+ * - The streak follows the date of the activity, not the time the server received it,
+ *   so entries written offline and synced later still count for their own day.
+ * - An activity on the day after the last one increments the streak.
+ * - A gap resets the streak to 1.
+ * - Activities on or before the last counted day change nothing.
  * - "I didn't dream" and "daily goal" activities also count for the streak.
  */
 @Service
@@ -28,36 +31,39 @@ public class StreakService {
 
     private final StreakRepository streakRepository;
     private final UserRepository userRepository;
+    private final Clock clock;
 
     /**
-     * Records user activity for today and updates the streak accordingly.
+     * Records an activity that happened on the given day and updates the streak accordingly.
+     * Call in chronological order when recording several days at once.
      */
     @Transactional
-    public void recordActivity(Long userId) {
-        Streak streak = getOrCreateStreak(userId);
-        LocalDate today = LocalDate.now();
-        LocalDate lastActivity = streak.getLastActivityDate();
-
-        if (lastActivity != null && lastActivity.equals(today)) {
-            // Already logged today — no streak change
-            log.debug("Streak already updated today for user={}", userId);
+    public void recordActivity(Long userId, LocalDate activityDate) {
+        // One day of tolerance for clients ahead of the server's timezone.
+        if (activityDate.isAfter(LocalDate.now(clock).plusDays(1))) {
+            log.warn("Ignoring future activity date {} for user={}", activityDate, userId);
             return;
         }
 
-        if (lastActivity != null && lastActivity.equals(today.minusDays(1))) {
-            // Consecutive day: increment
+        Streak streak = getOrCreateStreak(userId);
+        LocalDate lastActivity = streak.getLastActivityDate();
+
+        if (lastActivity != null && !activityDate.isAfter(lastActivity)) {
+            log.debug("Activity on {} already covered by streak for user={}", activityDate, userId);
+            return;
+        }
+
+        if (lastActivity != null && activityDate.equals(lastActivity.plusDays(1))) {
             streak.setCurrentStreak(streak.getCurrentStreak() + 1);
         } else {
-            // First activity or broken streak: reset to 1
             streak.setCurrentStreak(1);
         }
 
-        // Update longest streak if current exceeds it
         if (streak.getCurrentStreak() > streak.getLongestStreak()) {
             streak.setLongestStreak(streak.getCurrentStreak());
         }
 
-        streak.setLastActivityDate(today);
+        streak.setLastActivityDate(activityDate);
         streakRepository.save(streak);
 
         log.info("Streak updated for user={}: current={}, longest={}",
@@ -66,17 +72,21 @@ public class StreakService {
 
     /**
      * Retrieves the streak information for a user.
+     * A streak whose last activity is older than yesterday is reported as 0.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public StreakResponse getStreak(Long userId) {
         Streak streak = getOrCreateStreak(userId);
-        boolean activeToday = streak.getLastActivityDate() != null
-                && streak.getLastActivityDate().equals(LocalDate.now());
+        LocalDate today = LocalDate.now(clock);
+        LocalDate lastActivity = streak.getLastActivityDate();
+
+        boolean activeToday = lastActivity != null && !lastActivity.isBefore(today);
+        boolean alive = lastActivity != null && !lastActivity.isBefore(today.minusDays(1));
 
         return new StreakResponse(
-                streak.getCurrentStreak(),
+                alive ? streak.getCurrentStreak() : 0,
                 streak.getLongestStreak(),
-                streak.getLastActivityDate(),
+                lastActivity,
                 activeToday
         );
     }

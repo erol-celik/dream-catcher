@@ -6,6 +6,8 @@ import com.dreamcatcher.entity.Dream;
 import com.dreamcatcher.entity.DreamSentiment;
 import com.dreamcatcher.entity.DreamTag;
 import com.dreamcatcher.enums.Sentiment;
+import com.dreamcatcher.event.DreamContentChangedEvent;
+import com.dreamcatcher.exception.ResourceNotFoundException;
 import com.dreamcatcher.repository.DreamRepository;
 import com.dreamcatcher.repository.DreamSentimentRepository;
 import com.dreamcatcher.repository.DreamTagRepository;
@@ -14,11 +16,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 
 /**
- * Service responsible for asynchronous AI processing of new dreams.
+ * Extracts tags and sentiment from dreams with the AI client and stores the result.
  */
 @Service
 @RequiredArgsConstructor
@@ -29,96 +36,82 @@ public class DreamAnalysisService {
     private final DreamRepository dreamRepository;
     private final DreamTagRepository dreamTagRepository;
     private final DreamSentimentRepository dreamSentimentRepository;
+    private final TransactionTemplate transactionTemplate;
 
     /**
-     * Triggers AI analysis asynchronously to extract tags and sentiment without blocking the client.
+     * Analyzes a dream in the background once the transaction that created or edited it
+     * has committed, so the dream is guaranteed to be visible. The AI call runs outside
+     * any transaction to avoid holding a database connection while waiting for it.
      */
     @Async
-    @Transactional
-    public void analyzeDreamAsync(Long dreamId, String content) {
-        log.info("Starting async AI analysis for dreamId={}", dreamId);
-
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onDreamContentChanged(DreamContentChangedEvent event) {
+        Long dreamId = event.dreamId();
         try {
-            DreamAnalysisResult result = aiClient.analyzeDream(content);
-            log.info("AI Analysis complete. Tags: {}, Sentiment: {}", result.tags(), result.sentiment());
-
-            Dream dream = dreamRepository.findById(dreamId).orElse(null);
-            if (dream == null) {
-                log.warn("Dream {} no longer exists, aborting analysis save.", dreamId);
+            String content = transactionTemplate.execute(status ->
+                    dreamRepository.findById(dreamId).map(Dream::getContent).orElse(null));
+            if (content == null) {
+                log.warn("Dream {} no longer exists, skipping analysis.", dreamId);
                 return;
             }
 
-            // Save Tags
-            if (result.tags() != null) {
-                dreamTagRepository.deleteByDream(dream);
-                
-                List<DreamTag> tags = result.tags().stream().map(tag ->
-                        DreamTag.builder()
-                                .dream(dream)
-                                .tag(tag.trim().toLowerCase())
-                                .build()
-                ).toList();
-                dreamTagRepository.saveAll(tags);
-            }
+            DreamAnalysisResult result = aiClient.analyzeDream(content);
 
-            // Save Sentiment
-            if (result.sentiment() != null) {
-                Sentiment sentimentEnum = Sentiment.fromString(result.sentiment());
-                DreamSentiment sentiment = dreamSentimentRepository.findByDream(dream).orElseGet(DreamSentiment::new);
-                sentiment.setDream(dream);
-                sentiment.setSentiment(sentimentEnum);
-                dreamSentimentRepository.save(sentiment);
-            }
-
+            transactionTemplate.executeWithoutResult(status ->
+                    dreamRepository.findById(dreamId).ifPresent(dream -> persistAnalysis(dream, result)));
+            log.info("Background analysis stored for dreamId={}", dreamId);
         } catch (Exception e) {
-            log.error("Async AI analysis failed for dreamId={}: {}", dreamId, e.getMessage());
-            // In a production app, we might save a failure status or schedule a retry
+            log.error("Background AI analysis failed for dreamId={}: {}", dreamId, e.getMessage());
         }
     }
 
     /**
-     * Triggers AI analysis synchronously designed to be called directly by a user request,
-     * returning the result immediately to the client.
+     * Analyzes the stored text of a dream on behalf of its owner and returns the result.
+     *
+     * @throws ResourceNotFoundException when the dream does not exist or belongs to someone else
      */
     @Transactional
-    public DreamAnalysisResult analyzeDreamSync(Long userId, Long dreamId, String content) {
-        log.info("Starting sync AI analysis for userId={}, dreamId={}", userId, dreamId);
-
+    public DreamAnalysisResult analyzeNow(Long userId, Long dreamId) {
         Dream dream = dreamRepository.findById(dreamId)
-                .orElseThrow(() -> new IllegalArgumentException("Dream not found"));
-        
-        // Ensure the dream belongs to the requesting user
-        if (!dream.getUser().getId().equals(userId)) {
-            throw new SecurityException("User does not own this dream");
+                .filter(d -> d.getUser().getId().equals(userId))
+                .orElseThrow(() -> new ResourceNotFoundException("Dream", "id", dreamId));
+
+        return persistAnalysis(dream, aiClient.analyzeDream(dream.getContent()));
+    }
+
+    /**
+     * Replaces the dream's tags and sentiment with the AI result.
+     * Must be called inside a transaction.
+     *
+     * @return the result as stored: normalized tags and the sentiment enum name
+     */
+    public DreamAnalysisResult persistAnalysis(Dream dream, DreamAnalysisResult result) {
+        List<String> tags = normalizeTags(result.tags());
+
+        dreamTagRepository.deleteByDream(dream);
+        dreamTagRepository.saveAll(tags.stream()
+                .map(tag -> DreamTag.builder().dream(dream).tag(tag).build())
+                .toList());
+
+        Sentiment sentiment = Sentiment.fromString(result.sentiment());
+        DreamSentiment stored = dreamSentimentRepository.findByDream(dream).orElseGet(DreamSentiment::new);
+        stored.setDream(dream);
+        stored.setSentiment(sentiment);
+        dream.setSentiment(dreamSentimentRepository.save(stored));
+
+        return new DreamAnalysisResult(tags, sentiment.name());
+    }
+
+    private static List<String> normalizeTags(List<String> tags) {
+        if (tags == null) {
+            return List.of();
         }
-
-        DreamAnalysisResult result = aiClient.analyzeDream(content);
-        log.info("AI Analysis complete. Tags: {}, Sentiment: {}", result.tags(), result.sentiment());
-
-        // Save Tags
-        if (result.tags() != null && !result.tags().isEmpty()) {
-            // clear old tags to prevent duplicates if analyzed multiple times
-            dreamTagRepository.deleteByDream(dream);
-            
-            List<DreamTag> tags = result.tags().stream().map(tag ->
-                    DreamTag.builder()
-                            .dream(dream)
-                            .tag(tag.trim().toLowerCase())
-                            .build()
-            ).toList();
-            dreamTagRepository.saveAll(tags);
-        }
-
-        // Save Sentiment
-        if (result.sentiment() != null) {
-            Sentiment sentimentEnum = Sentiment.fromString(result.sentiment());
-            DreamSentiment sentiment = dreamSentimentRepository.findByDream(dream).orElseGet(DreamSentiment::new);
-            sentiment.setDream(dream);
-            sentiment.setSentiment(sentimentEnum);
-            dreamSentimentRepository.save(sentiment);
-        }
-
-        return result;
+        return tags.stream()
+                .filter(Objects::nonNull)
+                .map(tag -> tag.trim().toLowerCase(Locale.ROOT))
+                .filter(tag -> !tag.isEmpty())
+                .distinct()
+                .toList();
     }
 
 }

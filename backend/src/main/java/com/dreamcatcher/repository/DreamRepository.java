@@ -20,11 +20,13 @@ public interface DreamRepository extends JpaRepository<Dream, Long> {
 
     Optional<Dream> findByClientId(String clientId);
 
+    Optional<Dream> findByClientIdAndUserId(String clientId, Long userId);
+
     List<Dream> findByUserIdOrderByDreamDateDesc(Long userId);
 
     List<Dream> findByUserIdAndDreamDateBetween(Long userId, LocalDate start, LocalDate end);
 
-    @Query("SELECT COUNT(d) FROM Dream d WHERE d.user.id = :userId AND d.isValid = true AND d.tags IS NOT EMPTY AND d.dreamDate BETWEEN :start AND :end")
+    @Query("SELECT COUNT(d) FROM Dream d WHERE d.user.id = :userId AND d.isValid = true AND d.dreamDate BETWEEN :start AND :end")
     long countValidDreamsByUserIdAndDateRange(@Param("userId") Long userId, @Param("start") LocalDate start, @Param("end") LocalDate end);
 
     long countByUserId(Long userId);
