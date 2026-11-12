@@ -89,6 +89,7 @@ describe('WeekStrip', () => {
         today="2026-11-14"
         records={[
           { date: '2026-11-14T08:00:00', type: 'DREAM' },
+          { date: '2026-11-14T09:00:00', type: 'DUMMY_FOCUS' },
           { date: '2026-11-13T08:00:00', type: 'DUMMY_FOCUS' },
           { date: '2026-11-13T09:00:00', type: 'DREAM' },
           { date: '2026-11-12T08:00:00', type: 'DUMMY_FOCUS' },
