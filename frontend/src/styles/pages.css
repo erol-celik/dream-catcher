@@ -1,0 +1,234 @@
+/* ---------- Boot ---------- */
+
+.boot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  color: var(--text-muted);
+}
+
+.boot__logo {
+  color: var(--primary-text);
+  animation: breathe 3s infinite ease-in-out;
+}
+
+/* ---------- Dashboard ---------- */
+
+.dashboard {
+  padding-bottom: 104px; /* room for the FAB */
+}
+
+.dashboard__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.link-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.link-card__count {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.inline-link {
+  color: var(--primary-text);
+  font-weight: 600;
+  margin-top: var(--space-2);
+  min-height: 36px;
+}
+
+/* ---------- Dream entry ---------- */
+
+.entry {
+  padding: 0;
+  gap: 0;
+}
+
+.entry__header {
+  padding: var(--space-3) var(--space-4);
+}
+
+.entry__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--space-5);
+  min-height: 0;
+}
+
+.entry__textarea {
+  flex: 1;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  resize: none;
+  font-size: 1.2rem;
+  line-height: 1.6;
+  padding: var(--space-4) 0;
+}
+
+.entry__status {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  min-height: 40px;
+}
+
+.entry__counter--ok {
+  color: var(--success);
+}
+
+.entry__draft {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.entry__draft button {
+  color: var(--primary-text);
+  font-size: 0.85rem;
+  text-decoration: underline;
+}
+
+.entry__footer {
+  padding: var(--space-5);
+  background-color: var(--surface);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  text-align: center;
+}
+
+/* ---------- Dream log ---------- */
+
+.log__search {
+  position: relative;
+}
+
+.log__search svg {
+  position: absolute;
+  left: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.log__search input {
+  padding-left: 42px;
+  padding-right: 44px;
+}
+
+.log__search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.log__clear {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+}
+
+.log__list {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+}
+
+.log__month {
+  position: sticky;
+  top: 0;
+  padding: var(--space-2) 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background-color: var(--background);
+  z-index: 1;
+}
+
+/* ---------- Dream detail ---------- */
+
+.detail__text {
+  flex: 1;
+  font-size: 1.15rem;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.detail__actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.analysis {
+  border-left: 4px solid var(--primary);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.analysis__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--primary-text);
+  font-size: 1.05rem;
+}
+
+.shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(to right, transparent, rgba(183, 156, 245, 0.25), transparent);
+  transform: skewX(-20deg);
+  animation: shimmer 3s infinite;
+}
+
+/* ---------- Weekly report ---------- */
+
+.report__hero {
+  text-align: center;
+  padding: var(--space-5) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.report__hero h2 {
+  font-size: 1.6rem;
+}
+
+.report__summary {
+  font-size: 1.05rem;
+  line-height: 1.75;
+}

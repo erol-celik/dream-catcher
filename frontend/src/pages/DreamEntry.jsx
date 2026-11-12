@@ -1,183 +1,170 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { X, Frown, Meh, Smile } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { db } from '../db/db';
-import { InputValidator } from '../utils/InputValidator';
+import IconButton from '../components/ui/IconButton';
+import EmptyState from '../components/ui/EmptyState';
+import SentimentPicker from '../components/SentimentPicker';
+import { useToast } from '../components/ui/Toast';
+import { DreamStore } from '../services/DreamStore';
+import { NotificationService } from '../services/NotificationService';
+import { InputValidator, MIN_WORDS, countWords } from '../utils/InputValidator';
+import { goBack } from '../utils/navigation';
+
+const DRAFT_KEY = 'dream_draft';
+const REMINDER_HINT_KEY = 'dream_reminder_hint_shown';
+const MAX_LENGTH = 5000; // server-side limit on dream content
+
+function savedMessage() {
+  const hintDue =
+    NotificationService.isSupported() &&
+    !NotificationService.getReminder().enabled &&
+    !localStorage.getItem(REMINDER_HINT_KEY);
+  if (!hintDue) return 'Rüyan kaydedildi ✨';
+  localStorage.setItem(REMINDER_HINT_KEY, '1');
+  return 'Rüyan kaydedildi ✨ Sabah hatırlatması için zil simgesine dokun';
+}
 
 const DreamEntry = () => {
   const navigate = useNavigate();
-  const location = useLocation();
-  const { editMode, existingDream } = location.state || {};
+  const toast = useToast();
+  const { id } = useParams();
+  const editId = id ? Number(id) : null;
+  const isEdit = editId !== null;
 
-  const [text, setText] = useState(() => {
-    if (editMode && existingDream) return existingDream.text;
-    const draft = localStorage.getItem('dream_draft');
-    return draft || '';
-  });
-  
-  const [sentiment, setSentiment] = useState(editMode && existingDream ? existingDream.sentiment : 'NEUTRAL'); 
+  const [text, setText] = useState(() => (isEdit ? '' : localStorage.getItem(DRAFT_KEY) || ''));
+  const [sentiment, setSentiment] = useState('NEUTRAL');
+  const [draftRestored, setDraftRestored] = useState(() => !isEdit && Boolean(localStorage.getItem(DRAFT_KEY)));
+  const [error, setError] = useState(null);
+  const [status, setStatus] = useState(isEdit ? 'loading' : 'ready'); // loading | ready | missing
 
   useEffect(() => {
-    if (editMode) return;
-
-    const timeoutId = setTimeout(() => {
-      if (text.trim().length > 0) {
-        localStorage.setItem('dream_draft', text);
-      } else {
-        localStorage.removeItem('dream_draft');
+    if (!isEdit) return undefined;
+    let active = true;
+    db.local_dreams.get(editId).then((dream) => {
+      if (!active) return;
+      if (!dream || !DreamStore.isVisible(dream)) {
+        setStatus('missing');
+        return;
       }
-    }, 1000);
+      setText(dream.text);
+      setSentiment(dream.sentiment || 'NEUTRAL');
+      setStatus('ready');
+    });
+    return () => {
+      active = false;
+    };
+  }, [isEdit, editId]);
 
-    return () => clearTimeout(timeoutId);
-  }, [text, editMode]);
+  const handleChange = (event) => {
+    const value = event.target.value;
+    setText(value);
+    setError(null);
+    if (isEdit) return;
+    if (value.trim()) {
+      localStorage.setItem(DRAFT_KEY, value);
+    } else {
+      localStorage.removeItem(DRAFT_KEY);
+      setDraftRestored(false);
+    }
+  };
+
+  const clearDraft = () => {
+    localStorage.removeItem(DRAFT_KEY);
+    setText('');
+    setDraftRestored(false);
+    setError(null);
+  };
 
   const handleSave = async () => {
-    if (text.trim().length < 10) return;
-
     const validation = InputValidator.validateDreamInput(text);
     if (!validation.isValid) {
-      alert(validation.message);
+      setError(validation.message);
       return;
     }
 
-    const tzOffset = (new Date()).getTimezoneOffset() * 60000;
-    const localDate = new Date(Date.now() - tzOffset).toISOString().slice(0, 19);
-
     try {
-      if (editMode && existingDream) {
-        await db.local_dreams.update(existingDream.id, {
-          text,
-          sentiment,
-          is_synced: 0,
-          updated_at: new Date().toISOString(),
-          type: 'DREAM'
-        });
+      if (isEdit) {
+        await DreamStore.updateDream(editId, { text, sentiment });
+        toast.show('Değişiklikler kaydedildi', { type: 'success' });
+        goBack(navigate, '/');
       } else {
-        const newDream = {
-          clientId: crypto.randomUUID(),
-          text,
-          sentiment,
-          is_synced: 0,
-          date: localDate,
-          updated_at: new Date().toISOString(),
-          type: 'DREAM'
-        };
-        await db.local_dreams.add(newDream);
+        await DreamStore.createDream({ text, sentiment });
+        localStorage.removeItem(DRAFT_KEY);
+        toast.show(savedMessage(), { type: 'success' });
+        navigate('/');
       }
-
-      if (!editMode) {
-        localStorage.removeItem('dream_draft');
-      }
-
-      navigate('/');
     } catch (err) {
       console.error('Failed to save to local DB:', err);
+      toast.show('Kaydedilemedi, tekrar dene', { type: 'error' });
     }
   };
 
-  const handleCancel = () => {
-    if (!editMode) {
-      localStorage.removeItem('dream_draft');
-    }
-    navigate('/');
-  };
+  if (status === 'missing') {
+    return (
+      <div className="page page--full">
+        <EmptyState title="Rüya bulunamadı">
+          <button type="button" className="btn btn--outline" onClick={() => navigate('/', { replace: true })}>
+            Ana sayfaya dön
+          </button>
+        </EmptyState>
+      </div>
+    );
+  }
 
-  const isSaveDisabled = text.trim().length < 10;
+  const wordCount = countWords(text);
+  const enoughWords = wordCount >= MIN_WORDS;
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--background)' }}>
-      {/* Header / Actions */}
-      <div style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <button 
-          onClick={handleCancel} 
-          style={{ background: 'transparent', padding: '8px', border: 'none', color: 'var(--text-muted)' }}
-          aria-label="Cancel"
-        >
-          <X size={28} />
-        </button>
-        <button 
-          className="primary" 
+    <div className="page page--full entry">
+      <header className="page-header entry__header">
+        <IconButton label="Vazgeç" onClick={() => goBack(navigate, '/')}>
+          <X size={26} />
+        </IconButton>
+        <h1>{isEdit ? 'Rüyayı Düzenle' : 'Yeni Rüya'}</h1>
+        <button
+          type="button"
+          className="btn btn--primary"
           onClick={handleSave}
-          disabled={isSaveDisabled}
-          style={{ padding: '8px 24px' }}
+          disabled={!enoughWords || status !== 'ready'}
         >
           Kaydet
         </button>
-      </div>
+      </header>
 
-      {/* Main Text Area */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '0 24px' }}>
+      <div className="entry__body">
         <textarea
+          className="entry__textarea"
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={handleChange}
+          maxLength={MAX_LENGTH}
           placeholder="Zihninde kalanları buraya dök..."
-          style={{
-            flex: 1,
-            backgroundColor: 'transparent',
-            border: 'none',
-            outline: 'none',
-            resize: 'none',
-            fontSize: '1.25rem',
-            lineHeight: '1.6',
-            color: 'var(--text-main)',
-            padding: '16px 0'
-          }}
-          autoFocus
+          aria-label="Rüyan"
+          aria-invalid={Boolean(error)}
+          autoFocus={!isEdit}
         />
-      </div>
 
-      {/* Sentiment Selector (Safe zone above keyboard) */}
-      <div style={{ padding: '24px', backgroundColor: 'var(--surface)', borderTopLeftRadius: 'var(--radius-lg)', borderTopRightRadius: 'var(--radius-lg)' }}>
-        <p style={{ color: 'var(--text-muted)', marginBottom: '16px', fontSize: '0.9rem', textAlign: 'center' }}>
-           Rüyanın sende bıraktığı his
-        </p>
-        <div style={{ display: 'flex', justifyContent: 'center', gap: '32px' }}>
-          <SentimentButton 
-             icon={<Frown size={32} />} 
-             label="Kabus" 
-             active={sentiment === 'NIGHTMARE'} 
-             onClick={() => setSentiment('NIGHTMARE')} 
-             color="#EF4444"
-          />
-          <SentimentButton 
-             icon={<Meh size={32} />} 
-             label="Nötr" 
-             active={sentiment === 'NEUTRAL'} 
-             onClick={() => setSentiment('NEUTRAL')} 
-             color="#94A3B8"
-          />
-          <SentimentButton 
-             icon={<Smile size={32} />} 
-             label="Harika" 
-             active={sentiment === 'GREAT'} 
-             onClick={() => setSentiment('GREAT')} 
-             color="#10B981"
-          />
+        {error && <p className="notice notice--error" role="alert">{error}</p>}
+
+        <div className="entry__status">
+          <span className={enoughWords ? 'entry__counter--ok' : undefined}>
+            {enoughWords ? `${wordCount} kelime` : `${wordCount} / ${MIN_WORDS} kelime`}
+          </span>
+          {draftRestored && (
+            <span className="entry__draft">
+              Taslak geri yüklendi
+              <button type="button" onClick={clearDraft}>Temizle</button>
+            </span>
+          )}
         </div>
       </div>
+
+      <footer className="entry__footer">
+        <p className="muted small">Rüyanın sende bıraktığı his</p>
+        <SentimentPicker value={sentiment} onChange={setSentiment} />
+      </footer>
     </div>
   );
 };
-
-const SentimentButton = ({ icon, label, active, onClick, color }) => (
-  <button 
-    onClick={onClick}
-    style={{
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      background: 'transparent',
-      border: 'none',
-      padding: '8px',
-      opacity: active ? 1 : 0.4,
-      transform: active ? 'scale(1.1)' : 'scale(1)',
-      transition: 'all 0.2s',
-      color: active ? color : 'var(--text-main)'
-    }}
-  >
-    {icon}
-    <span style={{ fontSize: '0.8rem', marginTop: '8px', color: 'var(--text-main)' }}>{label}</span>
-  </button>
-);
 
 export default DreamEntry;

@@ -1,97 +1,142 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { db } from '../db/db';
-import DreamCard from '../components/DreamCard';
-import { Search, ArrowLeft } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, BookOpen, Search, SearchX, X } from 'lucide-react';
+import DreamCard from '../components/DreamCard';
+import IconButton from '../components/ui/IconButton';
+import EmptyState from '../components/ui/EmptyState';
+import { SENTIMENTS, USER_SENTIMENTS } from '../constants/sentiments';
+import { useDreamLog } from '../hooks/useDreamLog';
+import { formatMonth } from '../utils/date';
 
-const PAGE_SIZE = 15;
+const SEARCH_DEBOUNCE_MS = 300;
+
+function useDebounced(value, delayMs) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
+/** Splits a date-sorted list into consecutive month groups. */
+function groupByMonth(dreams) {
+  const groups = [];
+  dreams.forEach((dream) => {
+    const month = formatMonth(dream.date);
+    const last = groups[groups.length - 1];
+    if (last && last.month === month) last.dreams.push(dream);
+    else groups.push({ month, dreams: [dream] });
+  });
+  return groups;
+}
 
 const DreamLog = () => {
-  const [dreams, setDreams] = useState([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
   const navigate = useNavigate();
-  const observer = useRef();
+  const [searchInput, setSearchInput] = useState('');
+  const [sentiment, setSentiment] = useState(null);
+  const query = useDebounced(searchInput, SEARCH_DEBOUNCE_MS).trim();
 
-  const loadDreams = async (isReset = false) => {
-    const currentPage = isReset ? 0 : page;
-    let query = db.local_dreams.orderBy('date').reverse();
+  const { dreams, hasMore, loadMore, isLoading, totalCount } = useDreamLog({ query, sentiment });
 
-    if (searchQuery.trim() !== '') {
-      // Basic text filtering locally. In a real app full text search might be needed, but for local Dexie:
-      const allMatches = await query.filter(d => d.text.toLowerCase().includes(searchQuery.toLowerCase())).toArray();
-      const paginated = allMatches.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-      if (isReset) { setDreams(paginated); } 
-      else { setDreams(prev => [...prev, ...paginated]); }
-      setHasMore(paginated.length === PAGE_SIZE);
-    } else {
-      const paginated = await query.offset(currentPage * PAGE_SIZE).limit(PAGE_SIZE).toArray();
-      if (isReset) { setDreams(paginated); } 
-      else { setDreams(prev => [...prev, ...paginated]); }
-      setHasMore(paginated.length === PAGE_SIZE);
-    }
-  };
-
+  // Load the next page when the end of the list scrolls into view.
+  const sentinelRef = useRef(null);
   useEffect(() => {
-    setPage(0);
-    setHasMore(true);
-    loadDreams(true);
-  }, [searchQuery]);
-
-  useEffect(() => {
-    if (page > 0) loadDreams(false);
-  }, [page]);
-
-  const lastElementRef = useCallback(node => {
-    if (observer.current) observer.current.disconnect();
-    observer.current = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMore) {
-        setPage(prev => prev + 1);
-      }
+    const node = sentinelRef.current;
+    if (!node || !hasMore || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) loadMore();
     });
-    if (node) observer.current.observe(node);
-  }, [hasMore]);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, loadMore, dreams.length]);
+
+  const journalIsEmpty = !isLoading && totalCount === 0;
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', padding: '24px' }}>
-      
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: '24px', gap: '16px' }}>
-         <button 
-           onClick={() => navigate('/')} 
-           style={{ background: 'transparent', padding: '8px', border: 'none', color: 'var(--text-main)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-         >
-           <ArrowLeft size={24} />
-         </button>
-         <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 600 }}>Rüya Günlüğü</h1>
-      </div>
+    <div className="page page--full">
+      <header className="page-header">
+        <IconButton label="Geri" onClick={() => navigate('/')}>
+          <ArrowLeft size={24} />
+        </IconButton>
+        <h1>Rüya Günlüğü</h1>
+      </header>
 
-      <div style={{ position: 'relative', marginBottom: '24px' }}>
-        <Search size={20} color="var(--text-muted)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
-        <input 
-          type="text" 
-          placeholder="Rüyalarda ara..." 
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          style={{ paddingLeft: '40px' }}
-        />
-      </div>
+      {journalIsEmpty ? (
+        <EmptyState
+          icon={<BookOpen size={48} aria-hidden="true" />}
+          title="Henüz rüya kaydetmedin"
+          description="Yazdığın her rüya burada birikir."
+        >
+          <button type="button" className="btn btn--primary" onClick={() => navigate('/entry')}>
+            İlk rüyanı yaz
+          </button>
+        </EmptyState>
+      ) : (
+        <>
+          <div className="log__search">
+            <Search size={20} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Rüyalarda ara..."
+              aria-label="Rüyalarda ara"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+            {searchInput && (
+              <IconButton label="Aramayı temizle" className="log__clear" onClick={() => setSearchInput('')}>
+                <X size={18} />
+              </IconButton>
+            )}
+          </div>
 
-      <div style={{ flex: 1, overflowY: 'auto', paddingRight: '4px', display: 'flex', flexDirection: 'column' }}>
-        {dreams.length === 0 ? (
-           <div style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '48px' }}>
-              Sonuç bulunamadı...
-           </div>
-        ) : (
-          dreams.map((dream, index) => {
-            if (dreams.length === index + 1) {
-              return <div ref={lastElementRef} key={dream.id}><DreamCard dream={dream} /></div>;
-            } else {
-              return <DreamCard key={dream.id} dream={dream} />;
-            }
-          })
-        )}
-      </div>
+          <div className="chip-row" role="group" aria-label="Hisse göre filtrele">
+            <button
+              type="button"
+              className={`chip ${sentiment === null ? 'chip--active' : ''}`}
+              aria-pressed={sentiment === null}
+              onClick={() => setSentiment(null)}
+            >
+              Tümü
+            </button>
+            {USER_SENTIMENTS.map((key) => (
+              <button
+                key={key}
+                type="button"
+                className={`chip ${sentiment === key ? 'chip--active' : ''}`}
+                aria-pressed={sentiment === key}
+                onClick={() => setSentiment(key)}
+              >
+                {SENTIMENTS[key].label}
+              </button>
+            ))}
+          </div>
+
+          <div className="log__list">
+            {!isLoading && dreams.length === 0 && (
+              <EmptyState
+                icon={<SearchX size={40} aria-hidden="true" />}
+                title={query ? `"${query}" için sonuç bulunamadı` : 'Bu filtreyle eşleşen rüya yok'}
+              />
+            )}
+
+            {groupByMonth(dreams).map((group) => (
+              <section key={group.month}>
+                <h2 className="log__month">{group.month}</h2>
+                {group.dreams.map((dream) => (
+                  <DreamCard key={dream.id} dream={dream} />
+                ))}
+              </section>
+            ))}
+
+            {hasMore && (
+              <button ref={sentinelRef} type="button" className="btn btn--ghost btn--block" onClick={loadMore}>
+                Daha fazla göster
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 };

@@ -1,135 +1,120 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ChevronRight, Plus } from 'lucide-react';
 import Header from '../components/Header';
 import StreakWidget from '../components/StreakWidget';
+import WeekStrip from '../components/WeekStrip';
+import SyncStatusBadge from '../components/SyncStatusBadge';
 import DailyActionCTA from '../components/DailyActionCTA';
+import ReportCard from '../components/ReportCard';
 import AnalysisWaitingState from '../components/AnalysisWaitingState';
-import { useNavigate } from 'react-router-dom';
+import { useToast } from '../components/ui/Toast';
+import { useJournal } from '../hooks/useJournal';
+import { useTodayEntry } from '../hooks/useTodayEntry';
 import { SyncManager } from '../services/SyncManager';
-import { liveQuery } from 'dexie';
-import { db } from '../db/db';
+import { ReportService } from '../services/ReportService';
+import { DreamStore } from '../services/DreamStore';
+import { localDateString } from '../utils/date';
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const toast = useToast();
+  const { records } = useJournal();
+  const { entry, isDream, isFocus, isLoading } = useTodayEntry();
+
+  const [report, setReport] = useState(null);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [isReportReady, setIsReportReady] = useState(false);
 
-  const [todayEntry, setTodayEntry] = useState(null);
-
   useEffect(() => {
-    // Listen for AI triggers from SyncManager
-    SyncManager.onAnalysisTriggered(() => {
+    let active = true;
+
+    ReportService.getLatest()
+      .then((latest) => active && setReport(latest))
+      .catch(() => {}); // offline: the card simply does not show
+
+    const unsubscribe = SyncManager.onAnalysisTriggered(async () => {
       setIsGeneratingReport(true);
       setIsReportReady(false);
-      
-      setTimeout(() => {
-        setIsReportReady(true);
-      }, 15000); // 15 seconds mock wait
-    });
 
-    // liveQuery for today's entries to instantly update Priority UI
-    const today = new Date().toISOString().split('T')[0];
-    const subscription = liveQuery(() => 
-      db.local_dreams.filter(dream => dream.date.startsWith(today)).toArray()
-    ).subscribe({
-      next: (entries) => {
-        if (entries && entries.length > 0) {
-          // Priority 1: Dream (type not DUMMY_FOCUS)
-          const dream = entries.find(e => e.type !== 'DUMMY_FOCUS');
-          if (dream) {
-            setTodayEntry(dream);
-          } else {
-            // Priority 2: Dummy Focus
-            const dummy = entries.find(e => e.type === 'DUMMY_FOCUS');
-            setTodayEntry(dummy);
-          }
-        } else {
-          setTodayEntry(null);
-        }
+      const settled = await ReportService.waitUntilSettled();
+      if (!active) return;
+
+      if (settled?.status === 'COMPLETED') {
+        setReport(settled);
+        setIsReportReady(true);
+      } else {
+        setIsGeneratingReport(false);
+        toast.show('Rapor şu an hazırlanamadı', { type: 'error' });
       }
     });
 
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const handleReveal = () => {
-    setIsGeneratingReport(false);
-    setIsReportReady(false);
-    navigate('/report'); // Redirect to some report view (assuming /report exists or will exist)
-  };
-
-  const handleFabClick = () => {
-    if (todayEntry && todayEntry.type !== 'DUMMY_FOCUS') {
-      // Edit mode
-      navigate('/entry', { state: { editMode: true, existingDream: todayEntry } });
-    } else {
-      // Create mode (even if todayEntry is Dummy, we create a new Dream)
-      navigate('/entry');
-    }
-  };
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [toast]);
 
   if (isGeneratingReport) {
     return (
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--background)' }}>
-        <AnalysisWaitingState 
-          isReportReady={isReportReady} 
-          onReveal={handleReveal} 
+      <div className="page page--full">
+        <AnalysisWaitingState
+          isReportReady={isReportReady}
+          onReveal={() => navigate('/report')}
+          onDismiss={() => setIsGeneratingReport(false)}
         />
       </div>
     );
   }
 
+  const today = localDateString();
+  const dreamCount = records.filter(DreamStore.isDream).length;
+
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '24px', position: 'relative' }}>
+    <div className="page dashboard">
       <Header />
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' }}>
-        <StreakWidget />
-      </div>
+      <SyncStatusBadge />
 
-      {todayEntry && todayEntry.type !== 'DUMMY_FOCUS' && (
-        <div 
-          onClick={handleFabClick}
-          style={{
-            marginTop: '32px', padding: '20px', backgroundColor: 'var(--surface)', 
-            borderRadius: 'var(--radius-lg)', border: '1px solid var(--primary)', cursor: 'pointer'
-          }}>
-          <h3 style={{ color: 'var(--success)', marginBottom: '8px' }}>Today's Dream</h3>
-          <p style={{ color: 'var(--text-muted)' }}>{todayEntry.text.slice(0, 50)}...</p>
-        </div>
+      <StreakWidget dates={records.map((record) => record.date)} today={today}>
+        <WeekStrip records={records} today={today} />
+      </StreakWidget>
+
+      {ReportService.isUnseen(report) && <ReportCard report={report} onOpen={() => navigate('/report')} />}
+
+      {isDream && (
+        <button type="button" className="card card--accent" onClick={() => navigate(`/entry/${entry.id}`)}>
+          <span className="card__title" style={{ display: 'block' }}>Bugünün Rüyası</span>
+          <span className="clamp-2 muted">{entry.text}</span>
+        </button>
       )}
 
-      {todayEntry && todayEntry.type === 'DUMMY_FOCUS' && (
-        <div style={{
-          marginTop: '32px', padding: '20px', backgroundColor: 'var(--surface)', 
-          borderRadius: 'var(--radius-lg)', border: '1px solid var(--text-muted)'
-        }}>
-          <h3 style={{ color: 'var(--text-main)', marginBottom: '8px' }}>Today's Focus</h3>
-          <p style={{ color: 'var(--text-muted)' }}>{todayEntry.text}</p>
-        </div>
+      {isFocus && (
+        <section className="card">
+          <h2 className="card__title">Bugünün Odağı</h2>
+          <p className="muted">{entry.text}</p>
+          <button type="button" className="inline-link" onClick={() => navigate('/entry')}>
+            Rüyanı hatırladın mı? Ekle
+          </button>
+        </section>
       )}
 
-      {!todayEntry && <DailyActionCTA />}
-      
-      <button 
-        onClick={() => navigate('/log')}
-        style={{
-          marginTop: '16px',
-          backgroundColor: 'transparent',
-          color: 'var(--text-muted)',
-          fontSize: '1rem',
-          textDecoration: 'underline',
-          border: 'none',
-          padding: '12px'
-        }}
-      >
-        Geçmiş Rüyalara Göz At
+      {!isLoading && !entry && <DailyActionCTA />}
+
+      <button type="button" className="card link-card" onClick={() => navigate('/log')}>
+        <span>Rüya Günlüğü</span>
+        <span className="link-card__count">
+          {dreamCount > 0 ? `${dreamCount} rüya` : 'Henüz boş'}
+          <ChevronRight size={18} style={{ verticalAlign: 'middle', marginLeft: 4 }} aria-hidden="true" />
+        </span>
       </button>
 
-      {/* Floating Action Button for Delayed Recall */}
-      <button className="fab" onClick={handleFabClick} aria-label="Log Dream">
-        <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
+      <button
+        type="button"
+        className="fab"
+        aria-label={isDream ? 'Bugünün rüyasını düzenle' : 'Rüya ekle'}
+        onClick={() => navigate(isDream ? `/entry/${entry.id}` : '/entry')}
+      >
+        <Plus size={28} strokeWidth={2.5} aria-hidden="true" />
       </button>
     </div>
   );
