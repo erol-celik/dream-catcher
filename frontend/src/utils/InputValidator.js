@@ -1,72 +1,53 @@
-export const CONJUNCTIONS_AND_VERBS = [
-  "ve", "bir", "sonra", "ben", "çok", "gibi", "gördüm", "and", "the", "was", "saw",
-  "daha", "kadar", "ama", "için", "olarak", "olan", "ile", "değil", "var", "göre",
-  "bana", "beni", "büyük", "iyi", "yeni", "yok", "zaman", "sadece", "başka", "hemen", 
-  "oldu", "olacak", "yap", "yaptı", "geldi", "gitti", "aldı", "verdi", "dedi", "baktı",
-  "kalktı", "uyandım", "rüyamda", "rüya", "dream", "woke", "went", "did", "said", "looked"
-];
+// Mirrors backend/src/main/java/com/dreamcatcher/validation/DreamTextValidator.java.
+// Keep the rules and codes in sync with the server.
+
+export const MIN_WORDS = 10;
+
+const MIN_UNIQUE_CHAR_RATIO = 0.15;
+const REPETITIVE_PATTERN = /(.)\1{4,}|(.{1,3})\2{3,}/i;
+const KEYBOARD_PATTERN = /(qwerty|asdf|zxcv|qazwsx|wasd|hjkl){2,}/i;
+const NON_LETTERS = /[^a-zA-ZğüşıöçĞÜŞİÖÇ]/g;
+
+const GIBBERISH_MESSAGE = 'Bu metni çözemedik. Rüyanı biraz daha açık anlatır mısın?';
+
+export function countWords(text) {
+  const trimmed = (text || '').trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
 
 export class InputValidator {
   /**
-   * Validates the dream text through a 4-layer heuristic check.
-   * returning an object: { isValid: boolean, message?: string }
+   * @returns {{ isValid: boolean, wordCount: number, code?: string, message?: string }}
    */
   static validateDreamInput(text) {
-    if (!text || text.trim().length === 0) {
-      return { isValid: false, message: "Lütfen rüyanızı yazın." };
+    const wordCount = countWords(text);
+
+    if (wordCount === 0) {
+      return fail('EMPTY_TEXT', 'Lütfen rüyanı yaz.', 0);
     }
 
-    const cleanText = text.trim().toLowerCase();
-
-    // Layer 1: Vowel Ratio
-    // Valid text shouldn't be only consonants or only vowels. (Acceptable range roughly 15% - 70%)
-    const vowels = cleanText.match(/[aeiouöüıi]/g);
-    const letters = cleanText.match(/[a-zçşğüöı]/g);
-    if (letters && letters.length > 5) {
-      const vowelCount = vowels ? vowels.length : 0;
-      const ratio = vowelCount / letters.length;
-      if (ratio < 0.10 || ratio > 0.80) {
-        return this._rejection();
-      }
+    if (wordCount < MIN_WORDS) {
+      return fail('TOO_SHORT', `En az ${MIN_WORDS} kelime yazmalısın (şu an ${wordCount}).`, wordCount);
     }
 
-    // Layer 2: Keyboard Mashing (lazy swipes)
-    // Common keyboard smashes
-    const mashingPattern = /(asdf|qwer|zxcv|1234|hjkl|tyui|ghjk)/i;
-    if (mashingPattern.test(cleanText)) {
-      return this._rejection();
+    const trimmed = text.trim();
+    const letters = trimmed.replace(NON_LETTERS, '').toLocaleLowerCase('tr');
+    if (letters.length > 0 && new Set(letters).size / letters.length < MIN_UNIQUE_CHAR_RATIO) {
+      return fail('LOW_DIVERSITY', GIBBERISH_MESSAGE, wordCount);
     }
 
-    // Layer 3: Word Length Anomaly 
-    // Any single word without spaces longer than 20 chars is likely gibberish
-    const words = cleanText.split(/\s+/);
-    for (let word of words) {
-      if (word.length > 20) {
-        return this._rejection();
-      }
+    if (REPETITIVE_PATTERN.test(trimmed)) {
+      return fail('REPETITIVE_PATTERN', GIBBERISH_MESSAGE, wordCount);
     }
 
-    // Layer 4: Mini-Dictionary Intersection
-    // At least 2 common storytelling words (Turkish/English) must be present for a narrative
-    let intersectionCount = 0;
-    for (let word of words) {
-      if (CONJUNCTIONS_AND_VERBS.includes(word)) {
-        intersectionCount++;
-        if (intersectionCount >= 2) break;
-      }
+    if (KEYBOARD_PATTERN.test(trimmed)) {
+      return fail('KEYBOARD_MASHING', GIBBERISH_MESSAGE, wordCount);
     }
 
-    if (intersectionCount < 2) {
-      return this._rejection();
-    }
-
-    return { isValid: true };
+    return { isValid: true, wordCount };
   }
+}
 
-  static _rejection() {
-    return { 
-      isValid: false, 
-      message: "Our subconscious network couldn't decode these words. Could you describe your dream with a bit more detail?" 
-    };
-  }
+function fail(code, message, wordCount) {
+  return { isValid: false, code, message, wordCount };
 }
