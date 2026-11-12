@@ -1,17 +1,62 @@
 import { db } from '../db/db';
 import { liveQuery } from 'dexie';
 import api from '../api/axios';
+import { AuthSession } from './AuthSession';
+import { dayOf } from '../utils/date';
+
+const log = (...args) => {
+  if (import.meta.env.DEV && import.meta.env.MODE !== 'test') console.log('[SyncManager]', ...args);
+};
+
+/** Maps local records to the POST /sync contract. */
+export function buildSyncPayload(records) {
+  const dreams = [];
+  const activities = [];
+  const deletedDreamClientIds = [];
+
+  records.forEach((record) => {
+    if (record.deleted === 1) {
+      deletedDreamClientIds.push(record.clientId);
+    } else if (record.type === 'DUMMY_FOCUS') {
+      activities.push({
+        clientId: record.clientId,
+        activityType: 'GOAL',
+        goalText: record.text,
+        activityDate: dayOf(record.date),
+      });
+    } else {
+      dreams.push({
+        clientId: record.clientId,
+        content: record.text,
+        sentiment: record.sentiment,
+        dreamDate: dayOf(record.date),
+      });
+    }
+  });
+
+  return { dreams, activities, deletedDreamClientIds };
+}
+
+const fingerprint = (record) =>
+  [record.text, record.sentiment, record.updated_at, record.deleted].join('\u0000');
 
 class SyncManagerService {
   constructor() {
     this._syncing = false;
     this._debounceTimer = null;
     this._subscription = null;
-    this.analysisListeners = [];
+    this._bootTimer = null;
+    this._analysisListeners = new Set();
+    this._onVisibility = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) this._debouncedSync();
+    };
+    this._onOnline = () => this.syncUnsyncedDreams();
   }
 
+  /** @returns {() => void} unsubscribe */
   onAnalysisTriggered(callback) {
-    this.analysisListeners.push(callback);
+    this._analysisListeners.add(callback);
+    return () => this._analysisListeners.delete(callback);
   }
 
   async syncUnsyncedDreams() {
@@ -19,171 +64,105 @@ class SyncManagerService {
     this._syncing = true;
 
     try {
-      const unsyncedRecords = await db.local_dreams
-        .where('is_synced').equals(0)
-        .toArray();
+      const pending = await db.local_dreams.where('is_synced').equals(0).toArray();
+      if (pending.length === 0) return;
 
-      if (unsyncedRecords.length === 0) {
-        console.log('[SyncManager] No unsynced records.');
+      if (!(await AuthSession.ensure())) {
+        log('No session yet, sync postponed.');
         return;
       }
 
-      console.log(`[SyncManager] Syncing ${unsyncedRecords.length} records...`);
+      // Remember what was sent so edits made during the request are not marked as synced.
+      const sent = new Map(pending.map((record) => [record.clientId, fingerprint(record)]));
 
-      const dreamsPayload = [];
-      const activitiesPayload = [];
+      const { data } = await api.post('/sync', buildSyncPayload(pending));
 
-      // OPTIMISTIC VERIFICATION: Capture state before request
-      const syncSnapshot = new Map();
+      const dreamResults = data.syncedDreams || [];
+      const results = [...dreamResults, ...(data.syncedActivities || [])];
+      const dreamClientIds = new Set(dreamResults.map((r) => r.clientId));
+      const deleted = new Set(data.deletedClientIds || []);
 
-      unsyncedRecords.forEach(d => {
-        syncSnapshot.set(d.clientId, {
-          text: d.text,
-          updated_at: d.updated_at
-        });
+      await db.transaction('rw', db.local_dreams, async () => {
+        for (const result of results) {
+          const current = await db.local_dreams.where('clientId').equals(result.clientId).first();
+          if (!current) continue;
 
-        let localDateStr = d.date;
-        if (d.date && d.date.endsWith('Z')) {
-          const tzOffset = (new Date()).getTimezoneOffset() * 60000;
-          localDateStr = new Date(new Date(d.date).getTime() - tzOffset).toISOString().slice(0, 19);
-        }
-        
-        if (d.type === 'DUMMY_FOCUS') {
-          activitiesPayload.push({
-            clientId: d.clientId,
-            activityType: 'DUMMY_FOCUS',
-            activityDate: localDateStr.split('T')[0]
-          });
-        } else {
-          dreamsPayload.push({
-            clientId: d.clientId,
-            content: d.text,
-            sentiment: d.sentiment,
-            dreamDate: localDateStr.split('T')[0]
-          });
-        }
-      });
-
-      const response = await api.post('/sync', {
-        dreams: dreamsPayload,
-        activities: activitiesPayload
-      });
-
-      const { syncedDreams, syncedActivities, newAnalysisTriggered } = response.data;
-
-      if (newAnalysisTriggered) {
-        console.log('[SyncManager] New Analysis Triggered! Notifying UI...');
-        this.analysisListeners.forEach(cb => cb());
-      }
-
-      const allSynced = [...(syncedDreams || []), ...(syncedActivities || [])];
-
-      if (allSynced.length > 0) {
-        const successClientIds = allSynced
-          .filter(r => r.success)
-          .map(r => r.clientId);
-
-        if (successClientIds.length > 0) {
-          const localRecords = await db.local_dreams
-            .where('clientId')
-            .anyOf(successClientIds)
-            .toArray();
-
-          const recordsToMarkSynced = [];
-
-          localRecords.forEach(currentRecord => {
-            const snapshot = syncSnapshot.get(currentRecord.clientId);
-            
-            // Re-verify the captured state
-            const isContentSame = currentRecord.text === snapshot?.text;
-            const isTimestampSame = currentRecord.updated_at === snapshot?.updated_at;
-
-            if (isContentSame && isTimestampSame) {
-              // Safely set is_synced: 1
-              recordsToMarkSynced.push({
-                key: currentRecord.id, // the internal Dexie id
-                changes: { is_synced: 1 }
-              });
-            } else {
-              console.log(`[SyncManager] Record ${currentRecord.clientId} modified during sync. Skipping is_synced update.`);
+          if (!result.success) {
+            const message = result.errorMessage || 'Sync failed';
+            // Only write when it changes, otherwise the live query would retrigger a sync forever.
+            if (current.sync_error !== message) {
+              await db.local_dreams.update(current.id, { sync_error: message });
             }
-          });
-
-          if (recordsToMarkSynced.length > 0) {
-            await db.local_dreams.bulkUpdate(recordsToMarkSynced);
-            console.log(`[SyncManager] Successfully synced ${recordsToMarkSynced.length} records.`);
+            continue;
           }
-        }
-      }
 
+          if (fingerprint(current) !== sent.get(result.clientId)) {
+            log(`Record ${result.clientId} changed during sync, keeping it pending.`);
+            continue;
+          }
+
+          const changes = { is_synced: 1, sync_error: null };
+          if (dreamClientIds.has(result.clientId)) changes.serverId = result.serverId;
+          await db.local_dreams.update(current.id, changes);
+        }
+
+        for (const clientId of deleted) {
+          await db.local_dreams
+            .where('clientId')
+            .equals(clientId)
+            .and((record) => record.deleted === 1)
+            .delete();
+        }
+      });
+
+      log(`Synced ${results.filter((r) => r.success).length} record(s).`);
+
+      if (data.newAnalysisTriggered) {
+        this._analysisListeners.forEach((callback) => callback());
+      }
     } catch (error) {
-      console.error('[SyncManager] Sync error:', error);
+      if (import.meta.env.MODE !== 'test') console.error('[SyncManager] Sync error:', error);
     } finally {
       this._syncing = false;
     }
   }
 
-  /**
-   * Debounced sync trigger — prevents rapid-fire syncs when
-   * multiple records are written in quick succession.
-   */
+  /** Debounced trigger: several quick writes cause one sync. */
   _debouncedSync() {
     if (this._debounceTimer) clearTimeout(this._debounceTimer);
     this._debounceTimer = setTimeout(() => {
-      if (navigator.onLine) {
-        this.syncUnsyncedDreams();
-      }
+      if (navigator.onLine) this.syncUnsyncedDreams();
     }, 1500);
   }
 
   initBackgroundSync() {
-    // 1. Dexie liveQuery: triggers sync when unsynced records appear
-    const observable = liveQuery(() =>
-      db.local_dreams.where('is_synced').equals(0).count()
-    );
-    this._subscription = observable.subscribe({
-      next: (unsyncedCount) => {
-        if (unsyncedCount > 0) {
-          console.log(`[SyncManager] ${unsyncedCount} unsynced record(s) detected.`);
-          this._debouncedSync();
-        }
+    if (this._subscription) return;
+
+    this._subscription = liveQuery(() => db.local_dreams.where('is_synced').equals(0).count()).subscribe({
+      next: (count) => {
+        if (count > 0) this._debouncedSync();
       },
-      error: (err) => console.error('[SyncManager] liveQuery error:', err)
+      error: (err) => console.error('[SyncManager] liveQuery error:', err),
     });
 
-    // 2. Visibility API: sync when tab comes back to foreground
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && navigator.onLine) {
-        console.log('[SyncManager] Tab visible. Triggering sync...');
-        this._debouncedSync();
-      }
-    });
+    document.addEventListener('visibilitychange', this._onVisibility);
+    window.addEventListener('online', this._onOnline);
 
-    // 3. Online event: sync when network is restored
-    window.addEventListener('online', () => {
-      console.log('[SyncManager] Device is online. Starting sync...');
-      this.syncUnsyncedDreams();
-    });
-
-    // 4. Initial sync on boot (small delay to let auth finish)
     if (navigator.onLine) {
-      setTimeout(() => this.syncUnsyncedDreams(), 2000);
+      this._bootTimer = setTimeout(() => this.syncUnsyncedDreams(), 2000);
     }
   }
 
-  /**
-   * Cleanup subscriptions — call when unmounting the app.
-   */
   destroy() {
     if (this._subscription) {
       this._subscription.unsubscribe();
       this._subscription = null;
     }
-    if (this._debounceTimer) {
-      clearTimeout(this._debounceTimer);
-    }
+    clearTimeout(this._debounceTimer);
+    clearTimeout(this._bootTimer);
+    document.removeEventListener('visibilitychange', this._onVisibility);
+    window.removeEventListener('online', this._onOnline);
   }
 }
 
 export const SyncManager = new SyncManagerService();
-
