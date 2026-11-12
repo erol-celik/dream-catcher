@@ -23,9 +23,8 @@ target/
 *.jar
 *.war
 build/
-.mvn/
-!/.mvn/wrapper/maven-wrapper.jar
-!/.mvn/wrapper/maven-wrapper.properties
+.mvn/*
+!.mvn/wrapper/
 log/
 logs/
 *.log
@@ -63,3 +62,12 @@ frontend/android/.gradle/
 frontend/android/local.properties
 frontend/ios/App/App.xcodeproj/xcuserdata/
 frontend/ios/App/App.xcworkspace/xcuserdata/
+
+# Local tooling and build output dumps
+backend/apache-maven-3.9.6/
+backend/maven.zip
+backend/compile_errors*.txt
+backend/test_output*.txt
+backend/payload.json
+frontend/android/local.properities
+.superpowers/
