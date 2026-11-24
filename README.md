@@ -1,0 +1,77 @@
+# dream-catcher
+
+An Android dream journal built around the first minutes after waking up. A morning reminder arrives,
+a dream is saved in a few taps, and a streak helps keep the habit going. Once a week the app sums up
+the themes that keep coming back.
+
+The app is a React and Vite web app packaged for Android with Capacitor. Entries live on the phone
+(Dexie), so it works offline and syncs with the back end when there is a connection.
+
+## What it does
+
+- Quick dream entry, with a morning reminder (Capacitor local notifications)
+- Offline first: entries are stored locally and synced later
+- Streaks based on dates
+- Per-dream analysis: the server asks the OpenAI API for keywords and a sentiment category
+- Weekly report of recurring themes
+- Turkish interface
+
+## Structure
+
+```
+backend/    Spring Boot API (Java 21, Spring Security with JWT, MySQL, Flyway migrations)
+frontend/   React + Vite app, Dexie for local storage, Capacitor for Android
+```
+
+## Running it
+
+### Back end
+
+You need Java 21 and a MySQL server with a database named `dream_diary`.
+
+```bash
+cd backend
+./mvnw spring-boot:run
+```
+
+Settings are read from environment variables, with development defaults in `application.yml`:
+
+| Variable | Purpose |
+|---|---|
+| `DB_USERNAME`, `DB_PASSWORD` | MySQL login |
+| `JWT_SECRET` | Signing key for tokens. Set your own outside of development. |
+| `AI_API_KEY` | OpenAI API key. Without a real key, analysis returns `503 AI_UNAVAILABLE`. |
+
+Flyway creates the schema on start.
+
+### Front end
+
+```bash
+cd frontend
+cp .env.example .env     # VITE_API_BASE_URL, defaults to http://localhost:8080/api/v1
+npm install
+npm run dev
+```
+
+For Android, build the web app and sync it into the native project:
+
+```bash
+npm run build
+npx cap sync android
+npx cap open android
+```
+
+From the Android emulator the host machine is `http://10.0.2.2:8080/api/v1`. On a physical device,
+`adb reverse tcp:8080 tcp:8080` lets the app use `http://localhost:8080/api/v1`.
+
+## Tests
+
+```bash
+cd frontend && npm test        # Vitest and Testing Library
+cd backend && ./mvnw test      # integration tests, need Docker (Testcontainers starts MySQL)
+```
+
+## Status
+
+A personal project. There is no license file:
+all rights are reserved.
