@@ -61,6 +61,10 @@ npx cap sync android
 npx cap open android
 ```
 
+The committed `capacitor.config.json` is the release setup (HTTPS only). To talk to a plain `http://`
+back end during development, copy `capacitor.config.dev.json` over it before `npx cap sync android`
+(it allows cleartext traffic) and restore the original afterwards.
+
 From the Android emulator the host machine is `http://10.0.2.2:8080/api/v1`. On a physical device,
 `adb reverse tcp:8080 tcp:8080` lets the app use `http://localhost:8080/api/v1`.
 

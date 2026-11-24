@@ -1,0 +1,11 @@
+{
+  "appId": "com.erol.dreamcatcher",
+  "appName": "DreamCatcher",
+  "webDir": "dist",
+  "server": {
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
