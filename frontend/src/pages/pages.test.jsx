@@ -181,6 +181,16 @@ describe('DreamDetail', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Analiz sırasında bir hata oluştu');
   });
 
+  it('explains when the AI service is unavailable', async () => {
+    const id = await addDream({ serverId: 42 });
+    api.post.mockRejectedValue({ response: { status: 503 } });
+    renderAt(`/dream/${id}`);
+
+    await userEvent.click(await screen.findByRole('button', { name: /Yapay Zeka ile Analiz Et/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Yapay zeka servisine şu an ulaşılamıyor');
+  });
+
   it('shows a not-found state for an unknown id', async () => {
     renderAt('/dream/999');
     expect(await screen.findByText('Rüya bulunamadı')).toBeInTheDocument();

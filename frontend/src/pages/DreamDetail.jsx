@@ -18,6 +18,7 @@ import { goBack } from '../utils/navigation';
 function analysisErrorMessage(error) {
   if (!error.response) return 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.';
   if (error.response.status === 404) return 'Bu rüya sunucuda bulunamadı. Senkronizasyon tamamlanınca tekrar dene.';
+  if (error.response.status === 503) return 'Yapay zeka servisine şu an ulaşılamıyor. Biraz sonra tekrar dene.';
   return 'Analiz sırasında bir hata oluştu. Lütfen daha sonra tekrar dene.';
 }
 
