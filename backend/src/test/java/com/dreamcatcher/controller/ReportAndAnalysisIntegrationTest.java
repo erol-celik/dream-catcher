@@ -168,4 +168,17 @@ class ReportAndAnalysisIntegrationTest extends BaseWebIntegrationTest {
         mockMvc.perform(post("/api/v1/dreams/999999/analyze").header("Authorization", token))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void analyzeDream_WhenTheAiServiceFails_Returns503() throws Exception {
+        Dream dream = saveDream(user, LocalDate.now(), true);
+        org.mockito.Mockito.when(aiClient.analyzeDream(org.mockito.ArgumentMatchers.anyString()))
+                .thenThrow(new com.dreamcatcher.exception.AiServiceException("AI request failed"));
+
+        mockMvc.perform(post("/api/v1/dreams/" + dream.getId() + "/analyze").header("Authorization", token))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("AI_UNAVAILABLE"));
+
+        assertThat(dreamTagRepository.findByDreamId(dream.getId())).isEmpty();
+    }
 }

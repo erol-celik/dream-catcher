@@ -96,6 +96,24 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles failures of the AI provider (timeout, bad key, unparseable answer).
+     * Returns 503 Service Unavailable so clients can tell it apart from their own errors.
+     */
+    @ExceptionHandler(AiServiceException.class)
+    public ResponseEntity<ApiErrorResponse> handleAiFailure(AiServiceException ex) {
+        log.error("AI service failure: {}", ex.getMessage());
+
+        ApiErrorResponse error = new ApiErrorResponse(
+                HttpStatus.SERVICE_UNAVAILABLE.value(),
+                "AI_UNAVAILABLE",
+                "The AI service is currently unavailable. Please try again later.",
+                LocalDateTime.now()
+        );
+
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(error);
+    }
+
+    /**
      * Handles request bodies that cannot be parsed, e.g. malformed JSON or an unknown enum value.
      * Returns 400 Bad Request.
      */
