@@ -73,7 +73,8 @@ npm install
 npm run dev
 ```
 
-For Android, build the web app and sync it into the native project:
+For Android, set `VITE_API_BASE_URL` in `.env` first, because it is built into the app. Then build the web app and
+sync it into the native project:
 
 ```bash
 npm run build
@@ -91,8 +92,8 @@ From the Android emulator the host machine is `http://10.0.2.2:8080/api/v1`. On 
 ## Tests
 
 ```bash
-cd frontend && npm test        # Vitest and Testing Library
-cd backend && ./mvnw test      # integration tests, need Docker (Testcontainers starts MySQL)
+(cd frontend && npm test)        # Vitest and Testing Library
+(cd backend && ./mvnw test)      # integration tests, need Docker (Testcontainers starts MySQL)
 ```
 
 ## Status
