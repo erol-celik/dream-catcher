@@ -70,4 +70,3 @@ backend/compile_errors*.txt
 backend/test_output*.txt
 backend/payload.json
 frontend/android/local.properities
-.superpowers/
