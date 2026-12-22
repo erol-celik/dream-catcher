@@ -20,6 +20,7 @@ The app is a React and Vite web app packaged for Android with Capacitor. Entries
 - Streaks based on dates
 - Per-dream analysis: the server asks the OpenAI API for keywords and a sentiment category
 - Weekly report of recurring themes
+- Short dream facts on cards while an analysis is running; a card does not repeat until all have been seen
 - Turkish interface
 
 ## Structure
