@@ -21,6 +21,7 @@ Thumbs.db
 target/
 *.class
 *.jar
+!frontend/android/gradle/wrapper/gradle-wrapper.jar
 *.war
 build/
 .mvn/*

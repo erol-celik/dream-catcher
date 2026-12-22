@@ -7,6 +7,12 @@ the themes that keep coming back.
 The app is a React and Vite web app packaged for Android with Capacitor. Entries live on the phone
 (Dexie), so it works offline and syncs with the back end when there is a connection.
 
+<p>
+  <img src="docs/images/home.png" width="240" alt="Home screen with the streak and today's dream">
+  <img src="docs/images/entry.png" width="240" alt="Writing a new dream">
+  <img src="docs/images/journal.png" width="240" alt="The dream journal list">
+</p>
+
 ## What it does
 
 - Quick dream entry, with a morning reminder (Capacitor local notifications)
@@ -28,6 +34,8 @@ frontend/   React + Vite app, Dexie for local storage, Capacitor for Android
 ### With Docker
 
 ```bash
+git clone https://github.com/erol-celik/dream-catcher.git
+cd dream-catcher
 cp .env.example .env     # fill in DB_PASSWORD and JWT_SECRET
 docker compose up --build
 ```
@@ -36,11 +44,12 @@ The app opens at `http://localhost:5173`. Without `AI_API_KEY` everything works 
 
 ### Back end
 
-You need Java 21 and a MySQL server with a database named `dream_diary`.
+You need Java 21 and a MySQL 8 server with a database named `dream_diary`.
 
 ```bash
 cd backend
-./mvnw spring-boot:run
+export JWT_SECRET="$(openssl rand -base64 48)"   # PowerShell: $env:JWT_SECRET = "..."
+./mvnw spring-boot:run                           # Windows: .\mvnw.cmd spring-boot:run
 ```
 
 Settings are read from environment variables. All but `JWT_SECRET` have development defaults in `application.yml`:
@@ -54,6 +63,8 @@ Settings are read from environment variables. All but `JWT_SECRET` have developm
 Flyway creates the schema on start.
 
 ### Front end
+
+You need Node.js 20+, and Android Studio for the Android build.
 
 ```bash
 cd frontend
@@ -86,5 +97,4 @@ cd backend && ./mvnw test      # integration tests, need Docker (Testcontainers 
 
 ## Status
 
-A personal project. There is no license file:
-all rights are reserved.
+A personal project. All rights reserved.
