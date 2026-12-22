@@ -25,6 +25,15 @@ frontend/   React + Vite app, Dexie for local storage, Capacitor for Android
 
 ## Running it
 
+### With Docker
+
+```bash
+cp .env.example .env     # fill in DB_PASSWORD and JWT_SECRET
+docker compose up --build
+```
+
+The app opens at `http://localhost:5173`. Without `AI_API_KEY` everything works except dream analysis.
+
 ### Back end
 
 You need Java 21 and a MySQL server with a database named `dream_diary`.
