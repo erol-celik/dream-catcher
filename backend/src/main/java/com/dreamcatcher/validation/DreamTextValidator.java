@@ -20,6 +20,9 @@ public class DreamTextValidator {
 
     private static final int MIN_WORD_COUNT = 10;
     private static final double MAX_UNIQUE_CHAR_RATIO_THRESHOLD = 0.15;
+    // The alphabet is finite, so unique/total falls as any text grows. Longer texts are
+    // measured against this many letters, i.e. they need 15 different ones.
+    private static final int DIVERSITY_LETTER_CAP = 100;
 
     // Detects repeated character sequences like "aaaa", "ababab", "asdasd"
     private static final Pattern REPETITIVE_PATTERN =
@@ -54,7 +57,7 @@ public class DreamTextValidator {
         String lettersOnly = trimmed.replaceAll("[^a-zA-ZğüşıöçĞÜŞİÖÇ]", "").toLowerCase(Locale.ROOT);
         if (!lettersOnly.isEmpty()) {
             long uniqueChars = lettersOnly.chars().distinct().count();
-            double ratio = (double) uniqueChars / lettersOnly.length();
+            double ratio = (double) uniqueChars / Math.min(lettersOnly.length(), DIVERSITY_LETTER_CAP);
             if (ratio < MAX_UNIQUE_CHAR_RATIO_THRESHOLD) {
                 return ValidationResult.fail("LOW_DIVERSITY",
                         "Dream content appears to be repetitive or invalid text.");

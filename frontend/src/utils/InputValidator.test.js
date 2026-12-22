@@ -54,4 +54,16 @@ describe('InputValidator', () => {
     const result = validate('1234 yılında bir kalede nöbet tutuyordum ve uzaktan atlı askerler yaklaşıyordu');
     expect(result.isValid).toBe(true);
   });
+
+  it('accepts a long dream', () => {
+    // An alphabet has ~30 letters, so unique/total falls as any text grows.
+    const result = validate(
+      'Dün gece rüyamda eski evimizin bahçesinde yürüyordum. Hava kararmak üzereydi ve uzaktan bir tren sesi geliyordu. Annem pencereden bana el sallıyor, içeri gelmemi istiyordu ama kapıyı bir türlü bulamıyordum. Sonra bahçedeki ağaçlar denize dönüştü, küçük bir kayıkla karşı kıyıya geçtim ve orada çocukluk arkadaşımla karşılaştım.'
+    );
+    expect(result.isValid).toBe(true);
+  });
+
+  it('rejects long text with low letter variety', () => {
+    expect(validate('kedi deki kide edik '.repeat(30)).isValid).toBe(false);
+  });
 });

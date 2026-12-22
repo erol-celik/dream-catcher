@@ -52,4 +52,15 @@ class DreamTextValidatorTest {
         assertThat(validator.validate("1234 yılında bir kalede nöbet tutuyordum ve uzaktan atlı askerler yaklaşıyordu").valid())
                 .isTrue();
     }
+
+    @Test
+    void acceptsLongNarrative() {
+        // An alphabet has ~30 letters, so unique/total falls as any text grows.
+        assertThat(validator.validate("Dün gece rüyamda eski evimizin bahçesinde yürüyordum. Hava kararmak üzereydi ve uzaktan bir tren sesi geliyordu. Annem pencereden bana el sallıyor, içeri gelmemi istiyordu ama kapıyı bir türlü bulamıyordum. Sonra bahçedeki ağaçlar denize dönüştü, küçük bir kayıkla karşı kıyıya geçtim ve orada çocukluk arkadaşımla karşılaştım.").valid()).isTrue();
+    }
+
+    @Test
+    void rejectsLongTextWithLowLetterVariety() {
+        assertThat(validator.validate("kedi deki kide edik ".repeat(30)).valid()).isFalse();
+    }
 }
