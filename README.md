@@ -64,7 +64,7 @@ Flyway creates the schema on start.
 
 ### Front end
 
-You need Node.js 20+, and Android Studio for the Android build.
+You need Node.js 22.22+, and Android Studio for the Android build.
 
 ```bash
 cd frontend
