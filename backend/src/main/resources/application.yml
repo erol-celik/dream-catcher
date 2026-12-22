@@ -39,7 +39,7 @@ app:
     model: gpt-4o-mini
     timeout-seconds: 30
   jwt:
-    secret: ${JWT_SECRET:a-very-secure-and-long-default-development-secret-key-must-be-long-enough-for-hs256}
+    secret: ${JWT_SECRET}
     expiration-ms: 2592000000 # 30 days
   cors:
     # Vite dev server and the Capacitor WebView (Android: https://localhost, iOS: capacitor://localhost)

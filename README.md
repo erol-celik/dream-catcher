@@ -34,12 +34,12 @@ cd backend
 ./mvnw spring-boot:run
 ```
 
-Settings are read from environment variables, with development defaults in `application.yml`:
+Settings are read from environment variables. All but `JWT_SECRET` have development defaults in `application.yml`:
 
 | Variable | Purpose |
 |---|---|
 | `DB_USERNAME`, `DB_PASSWORD` | MySQL login |
-| `JWT_SECRET` | Signing key for tokens. Set your own outside of development. |
+| `JWT_SECRET` | **Required.** Signing key for tokens, at least 32 characters (e.g. `openssl rand -base64 48`). The app does not start without it. |
 | `AI_API_KEY` | OpenAI API key. Without a real key, analysis returns `503 AI_UNAVAILABLE`. |
 
 Flyway creates the schema on start.

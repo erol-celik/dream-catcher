@@ -15,8 +15,9 @@ public class JwtProperties {
 
     /**
      * Secret key for signing the JWT (HS256 requires at least 256 bits/32 chars).
+     * Has no default on purpose: a key published with the code would let anyone forge tokens.
      */
-    private String secret = "default-development-secret-key-must-be-long-enough-for-hs256";
+    private String secret;
 
     /**
      * JWT expiration time in milliseconds.
