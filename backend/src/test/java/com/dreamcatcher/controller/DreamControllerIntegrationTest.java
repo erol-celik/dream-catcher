@@ -44,7 +44,7 @@ class DreamControllerIntegrationTest extends BaseWebIntegrationTest {
     }
 
     @Test
-    void createDream_WithoutAuth_Returns403() throws Exception {
+    void createDream_WithoutAuth_Returns401() throws Exception {
         CreateDreamRequest request = new CreateDreamRequest(
                 UUID.randomUUID().toString(),
                 "I was flying over a city made of crystal.",
@@ -55,7 +55,7 @@ class DreamControllerIntegrationTest extends BaseWebIntegrationTest {
         mockMvc.perform(post("/api/v1/dreams")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

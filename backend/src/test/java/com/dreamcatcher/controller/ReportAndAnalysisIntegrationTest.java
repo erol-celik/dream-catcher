@@ -128,7 +128,7 @@ class ReportAndAnalysisIntegrationTest extends BaseWebIntegrationTest {
 
     @Test
     void latestReport_WithoutAuth_IsRejected() throws Exception {
-        mockMvc.perform(get("/api/v1/reports/latest")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/reports/latest")).andExpect(status().isUnauthorized());
     }
 
     @Test
